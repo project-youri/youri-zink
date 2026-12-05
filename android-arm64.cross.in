@@ -1,0 +1,19 @@
+[binaries]
+c = '@NDK_BIN@/aarch64-linux-android30-clang'
+cpp = '@NDK_BIN@/aarch64-linux-android30-clang++'
+ar = '@NDK_BIN@/llvm-ar'
+strip = '@NDK_BIN@/llvm-strip'
+ranlib = '@NDK_BIN@/llvm-ranlib'
+nm = '@NDK_BIN@/llvm-nm'
+pkg-config = 'pkg-config'
+rust = ['rustc']
+[host_machine]
+system = 'android'
+cpu_family = 'aarch64'
+cpu = 'aarch64'
+endian = 'little'
+[built-in options]
+c_args = ['-O2', '-I@SHIM@', '-fno-asynchronous-unwind-tables']
+c_link_args = ['-static-libstdc++']
+cpp_args = ['-O2', '-I@SHIM@', '-fno-asynchronous-unwind-tables', '-fno-exceptions']
+cpp_link_args = ['-static-libstdc++']

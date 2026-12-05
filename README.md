@@ -1,0 +1,13 @@
+# Zink for Android (OpenGL over Vulkan, fallback .so)
+
+Small Mesa/Zink build used when a device has no desktop GL: Wine's GL runs on
+`libEGL_zink.so` / `libGLESv2_zink.so` / `libgallium` on top of the system `libvulkan.so`.
+
+- `build.sh`, `android-arm64.cross.in`, `shim/` - build recipe (Bionic app build, no libdrm).
+- `mesa-bionic-app.patch` - combined Mesa patch.
+- `mesa-patches/` - the same changes as 2 separate commits on top of Mesa main
+  (chaotic-cx/mesa-mirror, 27.0-devel).
+- `prebuilt/zink-android-arm64.zip` - prebuilt arm64 libraries (untested on device).
+
+Window surfaces use a custom Kopper Android surface (VK_KHR_android_surface) on the EGL surfaceless
+platform. Only the first window gets the screen (one producer per ANativeWindow).
