@@ -1,0 +1,65 @@
+name: Sync upstream Mesa and release Zink
+
+on:
+  schedule: [{cron: '37 3 * * 1'}]   # weekly, Mondays
+  workflow_dispatch:
+    inputs:
+      force: {description: 'Rebuild even if upstream did not change', type: boolean, default: false}
+
+permissions:
+  contents: write
+  issues: write
+
+env:
+  MESA_REPO: https://github.com/chaotic-cx/mesa-mirror
+
+jobs:
+  zink:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find upstream head
+        id: up
+        run: |
+          NEW=$(git ls-remote "$MESA_REPO" HEAD | cut -f1)
+          echo "new=$NEW" >> "$GITHUB_OUTPUT"
+          if [ "$NEW" != "$(cat UPSTREAM)" ] || [ "${{ inputs.force }}" = "true" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Host packages
+        if: steps.up.outputs.changed == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends meson ninja-build python3-mako python3-yaml python3-ply glslang-tools bison flex zip pkg-config
+
+      - name: Android NDK
+        if: steps.up.outputs.changed == 'true'
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with: {ndk-version: r28c}
+
+      - name: Fetch Mesa, patch, build
+        if: steps.up.outputs.changed == 'true'
+        run: |
+          git clone "$MESA_REPO" "$RUNNER_TEMP/mesa"
+          git -C "$RUNNER_TEMP/mesa" checkout "${{ steps.up.outputs.new }}"
+          git -C "$RUNNER_TEMP/mesa" config user.email ci@example.invalid
+          git -C "$RUNNER_TEMP/mesa" config user.name ci
+          for p in mesa-patches/*.patch; do git -C "$RUNNER_TEMP/mesa" am --3way "$GITHUB_WORKSPACE/$p"; done
+          NDKBIN="${{ steps.ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          ./build.sh "$RUNNER_TEMP/mesa" "$NDKBIN" "$RUNNER_TEMP/zink-out"
+          (cd "$RUNNER_TEMP/zink-out/install/zink" && zip -r "$GITHUB_WORKSPACE/zink-android-arm64.zip" .)
+
+      - name: Publish release and bump UPSTREAM
+        if: steps.up.outputs.changed == 'true'
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          TAG="zink-$(date +%Y%m%d)-$(echo ${{ steps.up.outputs.new }} | cut -c1-7)"
+          echo "${{ steps.up.outputs.new }}" > UPSTREAM
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Track upstream Mesa ${{ steps.up.outputs.new }}" || true
+          git push origin HEAD:${{ github.ref_name }}
+          gh release create "$TAG" zink-android-arm64.zip --title "Zink $TAG" --notes "chaotic-cx/mesa-mirror @ ${{ steps.up.outputs.new }} + youri patches"
+
+      - name: Open issue on failure
+        if: failure()
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh issue create --title "Upstream Mesa sync failed ($(date +%F))" --body "A patch no longer applies or the build broke: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
