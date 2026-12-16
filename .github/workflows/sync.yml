@@ -1,17 +1,13 @@
 name: Sync upstream Mesa and release Zink
 
-# Weekly (Mondays): if chaotic-cx/mesa-mirror moved, opens or updates a pull request that
-# bumps UPSTREAM. Nothing is built or published automatically; merging the PR only moves
-# the pin. To build and publish the pinned Mesa, run this workflow manually with force = true.
 on:
   schedule: [{cron: '37 3 * * 1'}]   # weekly, Mondays
   workflow_dispatch:
     inputs:
-      force: {description: 'Build and publish a release for the pinned UPSTREAM now', type: boolean, default: false}
+      force: {description: 'Rebuild even if upstream did not change', type: boolean, default: false}
 
 permissions:
   contents: write
-  pull-requests: write
   issues: write
 
 env:
@@ -27,50 +23,29 @@ jobs:
         id: up
         run: |
           NEW=$(git ls-remote "$MESA_REPO" HEAD | cut -f1)
-          OLD=$(cat UPSTREAM 2>/dev/null || true)
           echo "new=$NEW" >> "$GITHUB_OUTPUT"
-          echo "old=$OLD" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
-            echo "mode=release" >> "$GITHUB_OUTPUT"
-          elif [ -n "$NEW" ] && [ "$NEW" != "$OLD" ]; then
-            echo "mode=pr" >> "$GITHUB_OUTPUT"
-          else
-            echo "mode=none" >> "$GITHUB_OUTPUT"
+          if [ ! -f UPSTREAM ] || [ "$NEW" != "$(cat UPSTREAM)" ] || [ "${{ inputs.force }}" = "true" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Open pull request with the pin bump
-        if: steps.up.outputs.mode == 'pr'
-        env: {GH_TOKEN: '${{ github.token }}'}
-        run: |
-          NEW=${{ steps.up.outputs.new }}; OLD=${{ steps.up.outputs.old }}
-          BR="sync/zink"
-          BODY="chaotic-cx/mesa-mirror: $OLD -> $NEW. Merging only moves the pin; run this workflow with force = true to build and publish."
-          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$BR"
-          echo "$NEW" > UPSTREAM
-          git commit -am "Track upstream Mesa $NEW" || true
-          git push -f origin "$BR"
-          gh pr create --base main --head "$BR" --title "Track upstream Mesa $NEW" --body "$BODY" || gh pr edit "$BR" --body "$BODY"
-
       - name: Host packages
-        if: steps.up.outputs.mode == 'release'
+        if: steps.up.outputs.changed == 'true'
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends \
             ninja-build python3-pip python3-mako python3-yaml python3-ply glslang-tools bison flex zip pkg-config
           sudo pip3 install --break-system-packages --upgrade meson
 
       - name: Android NDK
-        if: steps.up.outputs.mode == 'release'
+        if: steps.up.outputs.changed == 'true'
         id: ndk
         uses: nttld/setup-ndk@v1
         with: {ndk-version: r28c}
 
       - name: Fetch Mesa, patch, build
-        if: steps.up.outputs.mode == 'release'
+        if: steps.up.outputs.changed == 'true'
         run: |
-          PIN=$(cat UPSTREAM)
           git clone "$MESA_REPO" "$RUNNER_TEMP/mesa"
-          git -C "$RUNNER_TEMP/mesa" checkout "$PIN"
+          git -C "$RUNNER_TEMP/mesa" checkout "${{ steps.up.outputs.new }}"
           git -C "$RUNNER_TEMP/mesa" config user.email ci@example.invalid
           git -C "$RUNNER_TEMP/mesa" config user.name ci
           for p in mesa-patches/*.patch; do git -C "$RUNNER_TEMP/mesa" am --3way "$GITHUB_WORKSPACE/$p"; done
@@ -78,13 +53,16 @@ jobs:
           ./build.sh "$RUNNER_TEMP/mesa" "$NDKBIN" "$RUNNER_TEMP/zink-out"
           (cd "$RUNNER_TEMP/zink-out/install/zink" && zip -r "$GITHUB_WORKSPACE/zink-android-arm64.zip" .)
 
-      - name: Publish release
-        if: steps.up.outputs.mode == 'release'
+      - name: Publish release and bump UPSTREAM
+        if: steps.up.outputs.changed == 'true'
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
-          PIN=$(cat UPSTREAM)
-          TAG="zink-$(date +%Y%m%d)-$(echo "$PIN" | cut -c1-7)"
-          gh release create "$TAG" zink-android-arm64.zip --title "Zink $TAG" --notes "chaotic-cx/mesa-mirror @ $PIN + youri patches"
+          TAG="zink-$(date +%Y%m%d)-$(echo ${{ steps.up.outputs.new }} | cut -c1-7)"
+          echo "${{ steps.up.outputs.new }}" > UPSTREAM
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Track upstream Mesa ${{ steps.up.outputs.new }}" || true
+          git push origin HEAD:${{ github.ref_name }}
+          gh release create "$TAG" zink-android-arm64.zip --title "Zink $TAG" --notes "chaotic-cx/mesa-mirror @ ${{ steps.up.outputs.new }} + youri patches"
 
       - name: Open issue on failure
         if: failure()
