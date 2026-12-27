@@ -11,3 +11,7 @@ Small Mesa/Zink build used when a device has no desktop GL: Wine's GL runs on
 
 Window surfaces use a custom Kopper Android surface (VK_KHR_android_surface) on the EGL surfaceless
 platform. Only the first window gets the screen (one producer per ANativeWindow).
+
+## Patches from DroidDeck
+
+Each build fetches the current Zink patches from [DroidDeck](https://github.com/Droid-Deck/DroidDeck) (`tools/ubuntu/patches/mesa`, GPL-3.0; authors in the patch files) with `droiddeck.sh` and applies the ones that fit; the release notes list them. New patches there start a build the same day.
