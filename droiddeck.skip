@@ -1,1 +1,7 @@
 # DroidDeck Mesa patches this build must not take
+# rewritten for the current source in ported/
+0006-zink-reclaim-freed-memory-while-the-client-is-idle.patch
+0007-zink-clear-batch-usage-of-freed-slab-entries.patch
+0009-zink-skip-dmabuf-implicit-sync-without-a-semaphore.patch
+# only matters without VK_EXT_vertex_input_dynamic_state, which PanVK has; the code changed in current Mesa
+0008-zink-update-pipeline-when-only-vertex-input-changes.patch

@@ -1,0 +1,43 @@
+Ported to the current source from DroidDeck (GPL-3.0), ubuntu/patches/mesa/0009-zink-skip-dmabuf-implicit-sync-without-a-semaphore.patch.
+
+diff --git a/src/gallium/drivers/zink/zink_batch.c b/src/gallium/drivers/zink/zink_batch.c
+index 46b6d1c..99130a8 100644
+--- a/src/gallium/drivers/zink/zink_batch.c
++++ b/src/gallium/drivers/zink/zink_batch.c
+@@ -921,6 +921,7 @@ submit_queue(void *data, void *gdata, int thread_index)
+ 
+    unsigned i = 0;
+    VkSemaphore *sem = bs->signal_semaphores.data;
++   unsigned num_sems = util_dynarray_num_elements(&bs->signal_semaphores, VkSemaphore);
+    hash_table_foreach(&bs->exports, entry) {
+       struct zink_resource *res = (void*)entry->key;
+       /* Add the batch's fence as a write fence if the batch wrote the image,
+@@ -928,7 +929,7 @@ submit_queue(void *data, void *gdata, int thread_index)
+        */
+       if (res->obj->exportable_dmabuf) {
+          bool write = entry->data != NULL;
+-         for (; res; res = zink_resource(res->base.b.next))
++         for (; res && i < num_sems; res = zink_resource(res->base.b.next))
+             zink_screen_import_dmabuf_semaphore(screen, res, sem[i++], write);
+       }
+ 
+diff --git a/src/gallium/drivers/zink/zink_screen.c b/src/gallium/drivers/zink/zink_screen.c
+index 4d981d3..a6357a6 100644
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -2620,6 +2620,15 @@ zink_screen_export_dmabuf_semaphore(struct zink_screen *screen, struct zink_reso
+    }
+ 
+    sem = zink_create_exportable_semaphore(screen);
++   if (unlikely(!sem)) {
++      static bool warned;
++      if (!warned) {
++         warned = true;
++         mesa_loge("MESA: Unable to create an exportable semaphore; skipping implicit sync for dma-bufs");
++      }
++      close(export.fd);
++      return VK_NULL_HANDLE;
++   }
+ 
+    const VkImportSemaphoreFdInfoKHR sdi = {
+       .sType = VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR,

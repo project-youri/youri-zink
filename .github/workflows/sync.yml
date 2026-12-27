@@ -54,6 +54,9 @@ jobs:
           git -C "$RUNNER_TEMP/mesa" config user.name ci
           for p in mesa-patches/*.patch; do git -C "$RUNNER_TEMP/mesa" am --3way "$GITHUB_WORKSPACE/$p"; done
           sh ./droiddeck.sh "$RUNNER_TEMP/mesa" tools/ubuntu/patches/mesa '*zink*.patch' droiddeck.skip "$RUNNER_TEMP/droiddeck.txt"
+          for p in "$GITHUB_WORKSPACE"/ported/*.patch; do
+            if git -C "$RUNNER_TEMP/mesa" apply --whitespace=nowarn "$p"; then echo "ported: ${p##*/}"; else echo "ported, did not fit: ${p##*/}"; fi >> "$RUNNER_TEMP/droiddeck.txt"
+          done
           NDKBIN="${{ steps.ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin"
           ./build.sh "$RUNNER_TEMP/mesa" "$NDKBIN" "$RUNNER_TEMP/zink-out"
           (cd "$RUNNER_TEMP/zink-out/install/zink" && zip -r "$GITHUB_WORKSPACE/zink-android-arm64.zip" .)

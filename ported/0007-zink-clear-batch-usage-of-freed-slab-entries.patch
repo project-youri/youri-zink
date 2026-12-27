@@ -1,0 +1,15 @@
+Ported to the current source from DroidDeck (GPL-3.0), ubuntu/patches/mesa/0007-zink-clear-batch-usage-of-freed-slab-entries.patch.
+
+diff --git a/src/gallium/drivers/zink/zink_bo.c b/src/gallium/drivers/zink/zink_bo.c
+index fa5410b..7ddaeb6 100644
+--- a/src/gallium/drivers/zink/zink_bo.c
++++ b/src/gallium/drivers/zink/zink_bo.c
+@@ -195,6 +195,8 @@ static void
+ bo_slab_destroy(struct zink_screen *screen, struct zink_bo *bo)
+ {
+    assert(!bo->mem);
++   bo->reads.u = NULL;
++   bo->writes.u = NULL;
+ 
+    struct zink_clientptr_heap *clientptr_heap = bo->u.slab.real->u.real.clientptr_heap;
+    struct pb_slabs *slabs = clientptr_heap ? &clientptr_heap->slabs : &screen->pb.bo_slabs;

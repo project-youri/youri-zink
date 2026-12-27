@@ -15,3 +15,5 @@ platform. Only the first window gets the screen (one producer per ANativeWindow)
 ## Patches from DroidDeck
 
 Each build fetches the current Zink patches from [DroidDeck](https://github.com/Droid-Deck/DroidDeck) (`tools/ubuntu/patches/mesa`, GPL-3.0; authors in the patch files) with `droiddeck.sh` and applies the ones that fit; the release notes list them. New patches there start a build the same day.
+
+`ported/` holds DroidDeck patches rewritten by hand for the current source (GPL-3.0, origin named at the top of each file). They are applied after the fetched ones.
